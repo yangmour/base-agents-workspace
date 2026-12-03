@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 
 ACTIONS = frozenset({"create", "read", "update", "delete"})
-SERVICES = frozenset({"redis", "rabbitmq", "elasticsearch", "kubernetes", "nacos", "mysql", "rocketmq"})
-FILE_OPTIONS = frozenset({"username_file", "password_file", "api_key_file", "token_file", "ca_file", "kubeconfig"})
+SERVICES = frozenset({"mysql", "rocketmq"})
+RETIRED_SERVICES = frozenset({"jenkins", "kubernetes", "redis", "rabbitmq", "elasticsearch", "nacos"})
+FILE_OPTIONS = frozenset({"username_file", "password_file", "api_key_file", "token_file", "ca_file"})
 
 
 class InfraError(Exception):
@@ -91,8 +92,8 @@ class ConfigStore:
             raise InfraError("invalid_config", "Cannot read a valid JSON configuration") from None
         if not isinstance(data, dict) or set(data) != {"profiles"} or not isinstance(data["profiles"], dict):
             raise InfraError("invalid_config", "Expected an object containing profiles grouped by service")
-        # Older shared profiles can still contain the retired Jenkins section.
-        if set(data["profiles"]) - SERVICES - {"jenkins"}:
+        # Shared profiles can also supply connection settings to vendor MCP clients.
+        if set(data["profiles"]) - SERVICES - RETIRED_SERVICES:
             raise InfraError("invalid_config", "Unknown service in profiles")
         section = data["profiles"].get(service, {})
         if not isinstance(section, dict):
@@ -118,9 +119,6 @@ class ConfigStore:
         permitted = permitted.union(after_approval)
         scope = raw.get("scope", {})
         allowed_scope_keys = {
-            "redis": {"key_patterns"}, "rabbitmq": {"vhosts", "queues", "exchanges"},
-            "elasticsearch": {"indices"}, "kubernetes": {"namespaces", "resources", "names"},
-            "nacos": {"namespaces", "groups", "data_ids", "services"},
             "mysql": {"databases", "tables"},
             "rocketmq": {"topics", "groups"},
         }[service]

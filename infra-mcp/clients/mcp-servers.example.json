@@ -1,35 +1,5 @@
 {
   "mcpServers": {
-    "infra-redis": {
-      "command": "infra-mcp",
-      "args": [
-        "redis"
-      ]
-    },
-    "infra-rabbitmq": {
-      "command": "infra-mcp",
-      "args": [
-        "rabbitmq"
-      ]
-    },
-    "infra-elasticsearch": {
-      "command": "infra-mcp",
-      "args": [
-        "elasticsearch"
-      ]
-    },
-    "infra-kubernetes": {
-      "command": "infra-mcp",
-      "args": [
-        "kubernetes"
-      ]
-    },
-    "infra-nacos": {
-      "command": "infra-mcp",
-      "args": [
-        "nacos"
-      ]
-    },
     "infra-mysql": {
       "command": "infra-mcp",
       "args": [

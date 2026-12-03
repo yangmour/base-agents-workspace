@@ -109,11 +109,9 @@ MCP(fn-k8s-rocketmq) -> 127.0.0.1:18084 (代理，自动注入 JSESSIONID)
   长时间不用建议 `./forward.sh stop`。
 - 该目录只做转发，不修改集群资源；集群侧的账号权限仍由后端账号本身决定。
 
-## MCP 启动和集群内 Kubernetes 连接
+## fn-k8s 的 MCP 连接
 
-Codex 和 DSH desktop 的 Redis、MySQL、RabbitMQ、Nacos、Elasticsearch、RocketMQ 均从客户端的 `PATH` 查找 `infra-mcp`，启动参数为对应的服务名。默认的 `~/.config/infra-mcp/profiles.json` 和同目录的 `.secrets` 分别链接到工作区的同名文件和目录。当前工具使用 editable 安装；更新 Python 源码后重启对应的客户端子进程，修改依赖后重新安装。保留现有连接名以兼容已配置的调用方；新增连接使用 `<env>-<service>`。
-
-Codex 和 DSH desktop 的 `infra-kubernetes` 条目通过 [集群内 Kubernetes MCP](kubernetes-mcp/README.md) 连接 `fn-k8s-kubernetes`。Pod 读取 kubelet 自动轮换的短期 token，权限限于 `develop` 的指定只读资源。本机使用独立的回环隧道与客户端证书。
+Codex 和 DSH desktop 通过本机 stdio 入口 `kubernetes-fn-k8s` 连接集群。该入口运行 containers 项目发布的 `kubernetes-mcp-server`，使用只含 fn-k8s 上下文的管理员 kubeconfig。客户端配置和凭据保存在用户目录。管理员证书轮换后需要同步更新专用 kubeconfig。[上游项目](https://github.com/containers/kubernetes-mcp-server)
 
 ## 本地 Elasticsearch
 

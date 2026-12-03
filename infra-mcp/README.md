@@ -1,21 +1,21 @@
 # Infra MCP 使用说明
 
-Redis、RabbitMQ、Elasticsearch、Kubernetes、Nacos 3.x、MySQL、RocketMQ 七个独立 stdio MCP。
+MySQL、RocketMQ 两个独立 stdio MCP。
 每个服务支持多个命名连接，每个连接独立控制增删改查权限。客户端调用时必须指定 `connection`。
+
+Redis、RabbitMQ、Elasticsearch 和 Nacos 由独立的厂商 MCP 客户端提供。本机的厂商客户端仍从共享的 `profiles.json` 读取连接信息，升级时请保留这些服务的配置和凭据引用。
 
 - [安装与配置](#安装与配置)
 - [客户端接入](#客户端接入)
 - [连接权限与范围](#连接权限与范围)
 - [工具调用](#工具调用)
 - [MySQL 使用](#mysql-使用)
-- [Nacos 使用](#nacos-使用)
 - [RocketMQ 使用](#rocketmq-使用)
-- [K8s 一天临时凭据](#k8s-一天临时凭据)
 - [输出限制与常见问题](#输出限制与常见问题)
 
 ## 安装与配置
 
-需要 Python 3.12+ 和 uv。Kubernetes 需要 PATH 中有 `kubectl`。
+需要 Python 3.12+ 和 uv。
 在项目目录下安装客户端使用的命令，再创建连接配置。
 
 ```bash
@@ -30,11 +30,11 @@ fi
 ```
 
 编辑该目录下的 `profiles.json`，填写实际地址、连接名、凭据引用和权限。
-密码使用 `password_env` 或 `password_file`。密码文件、令牌文件、`ca_file` 和 `kubeconfig` 的相对路径以配置文件所在目录为基准，也可使用绝对路径或 `~/`。
+密码使用 `password_env` 或 `password_file`。密码文件、令牌文件和 `ca_file` 的相对路径以配置文件所在目录为基准，也可使用绝对路径或 `~/`。
 例如，`.secrets/mysql-password` 指向配置文件旁的 `.secrets` 目录。跨客户端共用时可使用这些私有文件引用。[配置示例](profiles.example.json)
 
 客户端可调用 `infra-mcp mysql`。指定其他配置时传 `--config "$profile_file"`，或设置环境变量 `INFRA_MCP_CONFIG`。
-将服务名替换为 `redis`、`rabbitmq`、`elasticsearch`、`kubernetes`、`nacos` 或 `rocketmq` 即可启动相应服务。
+将服务名替换为 `rocketmq` 即可启动相应服务。
 手工启动后等待输入是 stdio 的正常状态。没有配置文件时，`list_connections` 返回 `configuration_needed: true`。
 
 从源码运行时，在项目目录创建虚拟环境，再用项目启动脚本。
@@ -58,7 +58,7 @@ uv sync --frozen
 
 ```bash
 codex mcp list
-for service in redis rabbitmq elasticsearch kubernetes nacos mysql rocketmq
+for service in mysql rocketmq
 do
   codex mcp add "infra-$service" -- infra-mcp "$service"
 done
@@ -72,7 +72,7 @@ done
 
 ```bash
 claude mcp list
-for service in redis rabbitmq elasticsearch kubernetes nacos mysql rocketmq
+for service in mysql rocketmq
 do
   claude mcp add --transport stdio --scope user "infra-$service" -- infra-mcp "$service"
 done
@@ -152,17 +152,10 @@ env:
 
 | 服务 | scope 字段 | 示例 |
 |---|---|---|
-| Redis | key_patterns | `["app:*"]` |
-| RabbitMQ | vhosts、queues、exchanges | `["application"]`、`["app.*"]` |
-| Elasticsearch | indices | `["app-logs-*"]` |
-| Kubernetes | namespaces、resources、names | `["ai-isolated"]`、`["configmaps"]` |
-| Nacos | namespaces、groups、data_ids、services | `["public"]`、`["APP"]`、`["app.*"]`、`["app-*"]` |
 | MySQL | databases、tables | `["app"]`、`["app.*"]`；表使用完整的库名.表名 |
 | RocketMQ | topics、groups | `["app-*"]`、`["app-*"]` |
 
-混合操作需要两项权限：Redis `hash_set`、RabbitMQ 声明队列/交换机及更新策略、
-Nacos `publish_config/register_instance/update_instance` 和 RocketMQ 的 Topic、消费组新增与修改同时要求 create 和 update。
-RabbitMQ `consume` 会确认并移走消息，和 `purge_queue` 一样归 delete。
+RocketMQ 的 Topic、消费组新增与修改同时要求 create 和 update 权限。
 
 ## 工具调用
 
@@ -175,32 +168,8 @@ RabbitMQ `consume` 会确认并移走消息，和 `purge_queue` 一样归 delete
 
 | 服务 | read | create | update | delete |
 |---|---|---|---|---|
-| Redis | scan、get、inspect、ttl、read_collection | create | update、expire、hash_set | delete、hash_delete |
-| RabbitMQ | overview、list_queues、get_queue、list_exchanges、list_bindings | declare_queue、declare_exchange、create_binding、publish | update_policy | delete_queue、delete_exchange、delete_binding、delete_policy、purge_queue、consume |
-| Elasticsearch | list_indices、get_mapping、search、count、get_doc | create_index、create_doc | update_doc | delete_index、delete_doc |
-| Kubernetes | list、get、logs | create | patch、restart、scale | delete |
-| Nacos | get_config、list_configs、get_service、list_services、get_instance、list_instances | publish_config、create_service、register_instance | update_service、update_instance | delete_config、delete_service、deregister_instance |
 | MySQL | list_databases、list_tables、describe_table、select_rows | insert_row | update_row | delete_row |
 | RocketMQ | list_topics、get_topic、topic_stats、list_groups、get_group | create_topic、create_group、send_message | update_topic、update_group | delete_topic、delete_group |
-
-常用调用示例，分别交给表中对应工具：
-
-```json
-{"connection":"local-full","operation":"create","arguments":{"key":"app:example","value":"hello","ttl_seconds":300}}
-```
-
-```json
-{"connection":"local-full","operation":"get_queue","arguments":{"vhost":"/","queue":"app.tasks"}}
-```
-
-```json
-{"connection":"prod-readonly","operation":"search","arguments":{"index":"app-logs-2026.11.07","size":20,"query":{"match":{"message":"timeout"}}}}
-```
-
-Redis 新增字符串使用 NX，更新只修改已有字符串并保留 TTL。SCAN 的 COUNT 不是硬上限；
-超限时缩小 pattern 或增大 limit，并从原 cursor 重试。ES 新增文档使用 `_create`，更新无 upsert。
-ES 仅接受具体索引名；预设别名、查询 lookup 的实际访问范围还需后端账号限制。
-RabbitMQ 发布到交换机后的路由范围由 broker 拓扑决定；队列/交换机 scope 受限时不提供策略修改或删除。
 
 ## MySQL 使用
 
@@ -241,30 +210,6 @@ JSON 列可传 JSON 字符串，DECIMAL 可传十进制字符串以保留精度�
 `affected_rows: 0` 也可能是新旧值相同；`outcome_unknown` 表示提交结果未确认，应查询核对后决定是否重试。
 已有触发器和外键级联可能修改其他数据，不受 MCP 直接操作的 scope 保证。
 
-## Nacos 使用
-
-`url` 指向 Nacos 3.x Web/Admin API（通常 `http://主机:8848/nacos`），不是独立控制台的 8080 端口。
-认证选择用户名加密码引用，或 `token_env/token_file`；令牌应为用户 access token，不是服务端签名密钥。
-
-发布或修改配置调用 create，回读调用 read：
-
-```json
-{"connection":"local-full","operation":"publish_config","arguments":{"namespace_id":"public","group":"APP","data_id":"app.demo.yaml","type":"yaml","content":"message: hello\n"}}
-```
-
-```json
-{"connection":"local-full","operation":"get_config","arguments":{"namespace_id":"public","group":"APP","data_id":"app.demo.yaml"}}
-```
-
-未传 namespace_id 时为 public，未传 group 时为 DEFAULT_GROUP。服务名不包含 `group@@` 前缀。
-配置和服务列表使用 page/page_size，每页最多 200；过滤后空页仍需按 has_more 继续。
-删除服务前需要移除服务内实例。
-
-- `update_instance` 必须同时提供 weight、enabled、metadata，metadata 的值为字符串。
-- `update_service` 必须同时提供 metadata、protect_threshold、selector；selector 为 `{"type":"none"}` 或 `{"type":"label","expression":"表达式"}`。
-- 更新采用完整替换，需要保留的 metadata 字段也必须提交；不提供 CAS 保证。
-- 实例 ephemeral 默认 true，本 MCP 不维持心跳；持久实例需显式设为 false 并与服务类型匹配。
-
 ## RocketMQ 使用
 
 在 `profiles.rocketmq` 下添加连接。每个连接使用 RocketMQ Dashboard 2.1 的 HTTP 地址和确切的集群名。该 Dashboard 应只管理这个集群。
@@ -300,91 +245,13 @@ JSON 列可传 JSON 字符串，DECIMAL 可传十进制字符串以保留精度�
 - 删除消费组可能同时移除消费位点、重试队列和死信队列。多 Broker 写入可能部分成功，发生异常或收到 `outcome_unknown` 后先核对实际状态再重试。
 - `list_topics`、`list_groups` 使用 `limit` 和 `offset` 翻页。系统 Topic 和消费组不在操作范围内。
 
-## K8s 一天临时凭据
-
-管理员通过 [k8s-session.py](scripts/k8s-session.py) 签发临时子配置，AI 仅使用子配置。
-管理员文件与 AI 运行环境应由独立系统身份隔离，同账号不同路径不构成隔离。
-
-### 签发与使用
-
-namespace 必须已存在。在项目目录运行，先把 `ADMIN_CONFIG` 设置为管理员 kubeconfig 的实际路径。
-
-```bash
-: "${ADMIN_CONFIG:?请先设置管理员 kubeconfig 路径}"
-STATE_ROOT="${STATE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/infra-mcp/sessions}"
-
-.venv/bin/python scripts/k8s-session.py issue \
-  --admin-config "$ADMIN_CONFIG" \
-  --namespace ai-isolated \
-  --resources configmaps \
-  --state-root "$STATE_ROOT"
-```
-
-默认请求一天，实际期限以集群返回为准，可缩短但不允许超过 24 小时。
-默认授予所选资源 CRUD；可加 `--permissions read` 只读，或 `--permissions create,read,update` 禁止删除。
-权限同时写入 RBAC 和 MCP profile；需要先读再写的操作如 scale，应同时具备 read、update。
-
-签发返回会话目录，含管理员回执 `session.json`、子凭据 `client/subadminconfig`、MCP 配置 `client/profiles.json`。
-`profiles.json` 通过相对路径引用同目录的子凭据。把 `client/` 中的两个文件一起交给 MCP，工具调用使用 `connection: "session"`。
-
-```bash
-SESSION_DIR="$STATE_ROOT/ai-替换为实际会话标识"
-.venv/bin/python scripts/k8s-session.py status --session-dir "$SESSION_DIR"
-
-./scripts/launch.sh kubernetes \
-  --config "$SESSION_DIR/client/profiles.json"
-```
-
-将客户端中 infra-kubernetes 的 `--config` 参数改为上述会话配置路径。
-`status` 只检查本地回执，实际连通性用 MCP 的 `check_connection` 检查。
-
-### 按对象签发临时发布权限
-
-管理员可对已有 Pod、ConfigMap、Deployment、StatefulSet 或 DaemonSet 重复指定 `--patch-target 种类/对象名`。每次签发限一个命名空间，请求时长为一小时，实际期限以回执为准。API Server 的 Role 按资源种类分别设置 `resourceNames`，只授予 `get` 和 `patch`。生成的 MCP 配置为每种资源建立一个连接，如 `release-deployments`；其中的 `update` 权限用于 MCP 的 patch 或 rollout restart 操作。查询时使用带名字的 `get`。该模式与 `--resources`、`--permissions` 互斥。撤销和过期清理沿用下方命令。
-
-管理员也可以用一次性完成签发、权限核验和客户端交付的入口，在项目根目录执行：
-
-```sh
-python3 scripts/issue-k8s-release.py -n develop configmaps/kibana-config deployments/kibana
-python3 scripts/issue-k8s-release.py --context staging -n apps pods/worker-0
-```
-
-每次可指定同一命名空间的多个具名对象。省略 `--context` 时使用管理员 kubeconfig 的当前上下文，`--admin-config` 默认指向 `~/.kube/config`。成功后最后一行是本次独立的客户端目录。要滚动重启一组 Pod，请指定其 Deployment、StatefulSet 或 DaemonSet；直接指定 Pod 授予对该 Pod 本身的 get、patch 权限。
-
-RBAC 约束对象名，字段级发布约束由受信任流水线或集群准入策略实施。Deployment patch 可改变整个 Pod 模板。签发前由管理员确认目标工作负载的准入保护。具体的 [file 和 Higress 发布授权及客户端交付](../fn-local/kubernetes-mcp/release.md) 按两个命名空间分开执行。
-
-### 撤销与清理
-
-用完停止该会话调用，再撤销：
-
-```bash
-.venv/bin/python scripts/k8s-session.py revoke \
-  --admin-config "$ADMIN_CONFIG" --session-dir "$SESSION_DIR"
-
-.venv/bin/python scripts/k8s-session.py cleanup-expired \
-  --admin-config "$ADMIN_CONFIG" --state-root "$STATE_ROOT"
-```
-
-到期 token 会被 API Server 拒绝，但会话对象和本地文件不会自动消失；
-可在可信管理员主机定期运行 cleanup-expired。保留 sessions 中的回执供中断恢复，远端清理失败时可重试。
-停用原 adminconfig 不会撤销已签发的子 token；提前撤销仍需同一集群的有效管理员配置。
-撤销仅回收本次凭据与授权对象，不删除 namespace，也不回滚 AI 创建的业务资源；已接受的操作或连接不保证立即中断。
-
-可签发资源：configmaps、services、pods、persistentvolumeclaims、deployments、statefulsets、daemonsets、jobs、cronjobs、ingresses、events；events 只读。
-通用 CLI 禁止签发 Secret、RBAC、ServiceAccount/token、exec 和集群级资源权限。日志发布策略另行登记了开发环境具名传输 Pod 的 exec 权限，通过 Mac 签发器确认。
-开放工作负载写权限前需配置 Admission 隔离，限制特权容器、主机挂载、Secret 挂载与高权限 SA；
-仅禁止直接读取 Secret 不足以隔离工作负载。已有其他 RBAC 授权也需管理员检查。
-
-会话路径使用实际目录。若临时目录包含符号链接，先用 `pwd -P` 获取物理路径。
-这是单管理员主机 CLI，多 Pod 签发平台需要共享登记和独立协调。
-
 ## 输出限制与常见问题
 
 - 公共选项：timeout 默认 10 秒、最大 120；max_items 默认 200；max_output_bytes 默认 131072；redact 默认 true。
-- HTTP 服务和 MySQL 支持 max_response_bytes，默认 1 MiB、范围 1 KiB–16 MiB；Redis 有固定 1 MiB 响应上限。
-- HTTP 默认验证 TLS，可设置 ca_file；Redis/MySQL 使用 tls=true 启用 TLS，MySQL 会验证证书与主机名。
+- HTTP 服务和 MySQL 支持 max_response_bytes，默认 1 MiB、范围 1 KiB–16 MiB。
+- HTTP 默认验证 TLS，可设置 ca_file；MySQL 使用 tls=true 启用 TLS，并验证证书与主机名。
 - 返回 truncated=true 时，缩小字段或查询范围并从原游标/offset 重读，不要把截断结果当作完整页。
-- password、token、api_key 等字段默认脱敏，字符串内部嵌入的秘密无法完整识别；K8s Secret 内容有额外保护。
+- password、token、api_key 等字段默认脱敏，字符串内部嵌入的秘密无法完整识别。
 - permission_denied：检查连接的 CRUD 开关；scope_denied：检查资源名称及范围。
 - missing_secret：检查 MCP 进程能否读取引用的环境变量或文件，DSH 需显式透传凭据环境变量。
 - unknown_connection：先 list_connections，核对加载的配置文件及连接名。

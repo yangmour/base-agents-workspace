@@ -8,7 +8,7 @@ from infra_mcp.http import request_json
 
 
 def profile(**options):
-    return Profile("test", "elasticsearch", {"url": "http://localhost:9200", **options}, ACTIONS, {})
+    return Profile("test", "rocketmq", {"url": "http://localhost:18082", **options}, ACTIONS, {})
 
 
 def install_transport(monkeypatch, handler):
