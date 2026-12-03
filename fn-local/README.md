@@ -14,7 +14,7 @@ fn 的基础服务（MySQL / Redis / RabbitMQ / Nacos / Elasticsearch）都只�
 | `fn-k8s-rabbitmq` | 127.0.0.1:25672 | `develop/service-rabbitmq` | 15672（管理 API） |
 | `fn-k8s-nacos` | 127.0.0.1:18848 | `develop/service-nacos` | 8848（Nacos v3 Admin API） |
 | `fn-k8s-elasticsearch` | 127.0.0.1:19200 | `develop/service-elasticsearch` | 9200 |
-| `fn-k8s-rocketmq` | 127.0.0.1:18084（经登录代理） | `develop/service-rocketmq-dashboard` | 8082（Dashboard） |
+| `rocketmq-studio-fn-k8s` | 127.0.0.1:18083 | `develop/service-rocketmq-dashboard` | 8082（Studio） |
 
 只监听 `127.0.0.1`，不对外暴露；没有账号口令落在本目录。
 
@@ -39,7 +39,7 @@ cd fn-local
 
 ./forward.sh start          # 启动全部转发（会等待端口就绪）
 ./forward.sh start redis    # 只启动一个
-./forward.sh ensure         # 检查并修复异常转发和 Dashboard 代理
+./forward.sh ensure         # 检查并修复异常转发
 ./forward.sh status         # 查看状态
 ./forward.sh logs           # 查看各转发日志
 ./forward.sh restart        # 重启
@@ -55,7 +55,7 @@ FN_KUBECONFIG=~/.kube/config FN_CONTEXT=kubernetes-admin@kubernetes FN_NAMESPACE
 
 转发守护进程每次断开后等待 2 秒再连接。控制脚本需要 Python 3.9+、`kubectl`、`lsof` 和 `ps`。启动和重启先做限时 API 探测，失败时保留已有进程。唤醒后运行 `./forward.sh ensure` 可校验监听进程和服务协议，单项失败会继续检查其他服务，最后返回非零退出码。状态目录中的文件锁协调手工操作和定时任务。
 
-macOS 在本目录执行 `python3 install-agent.py` 安装当前用户的 LaunchAgent。它记录安装时选定的 context，登录后及每隔 60 秒执行检查，自动恢复转发和 Dashboard 代理。`./forward.sh stop [服务名]` 会暂停对应服务的定时恢复，显式执行 `start` 或 `ensure` 可重新启用。查看调度结果用 `launchctl print "gui/$(id -u)/com.xiwen.fn-local.forward"`。卸载时先运行 `launchctl bootout "gui/$(id -u)/com.xiwen.fn-local.forward"`，再移除 `~/Library/LaunchAgents/com.xiwen.fn-local.forward.plist`。
+macOS 在本目录执行 `python3 install-agent.py` 安装当前用户的 LaunchAgent。它记录安装时选定的 context，登录后及每隔 60 秒执行检查，自动恢复转发。`./forward.sh stop [服务名]` 会暂停对应服务的定时恢复，显式执行 `start` 或 `ensure` 可重新启用。查看调度结果用 `launchctl print "gui/$(id -u)/com.xiwen.fn-local.forward"`。卸载时先运行 `launchctl bootout "gui/$(id -u)/com.xiwen.fn-local.forward"`，再移除 `~/Library/LaunchAgents/com.xiwen.fn-local.forward.plist`。
 
 ## 账号口令来源
 
@@ -69,36 +69,22 @@ macOS 在本目录执行 `python3 install-agent.py` 安装当前用户的 Launch
 | `fn-k8s-rabbitmq` | `fn-devops/k8s/k8s-service-base/rabbitmq-pod.yaml` 的 `RABBITMQ_DEFAULT_USER/PASS` |
 | `fn-k8s-nacos` | 集群 Secret `develop/nacos-client-credentials` |
 | `fn-k8s-elasticsearch` | `fn-devops/k8s/k8s-service-base/elasticsearch-pod.yaml` 的 `elasticsearch-bootstrap/ELASTIC_PASSWORD` |
-| `fn-k8s-rocketmq` | 集群 Secret `develop/rocketmq-dashboard-auth` 的 `users.properties`（admin） |
+| `rocketmq-studio-fn-k8s` | 集群 Secret `develop/rocketmq-studio-server`，网页使用管理员登录，rmqctl 使用实例签名密钥 |
 
 口令更新后只需改写对应的 `.secrets` 文件，infra-mcp 每次调用都会重新读取。
 
-## RocketMQ 的登录代理
+## RocketMQ Studio
 
-集群里的 RocketMQ Dashboard 是 2.0.0 且开启了网页登录（`loginRequired=true`），
-而 infra-mcp 的 RocketMQ MCP 只支持无登录或反向代理认证。因此本目录多起一个
-[rocketmq-dashboard-proxy.py](rocketmq-dashboard-proxy.py)：
+`./forward.sh start rocketmq` 将 `127.0.0.1:18083` 转发到集群内的 Studio 网页及 API，健康检查使用 `/readyz`。集群网页也可通过 [HTTPS 管理入口](https://rocketmq-ui.xiwen.dpdns.org) 访问。
 
-```text
-MCP(fn-k8s-rocketmq) -> 127.0.0.1:18084 (代理，自动注入 JSESSIONID)
-                     -> 127.0.0.1:18083 (kubectl port-forward svc/service-rocketmq-dashboard)
-                     -> develop/service-rocketmq-dashboard:8082
-```
-
-- 代理只监听回环地址，用 `.secrets/fn-k8s-rocketmq.password` 里的 admin 口令登录，
-  会话失效自动重新登录并重试一次；日志不输出口令和请求体。
-- Dashboard 2.0.0 的读写 API 与 2.1.0 调用方式兼容；代理只对
-  `topic/examineTopicConfig.query` 补 `messageType=NORMAL` 字段（2.0.0 不返回该字段）。
-- 已实测：`check_connection`、`list_topics`/`get_topic`、`list_groups`/`get_group`、
-  `create_topic`/`delete_topic`、`send_message`、`create_group`/`delete_group`。
-- `./forward.sh start rocketmq` 会同时启动转发和登录代理。定时检查通过代理读取集群信息，验证 Dashboard 登录会话和上游链路。改用集群 DNS 时同步调整代理上游 `FN_RMQ_DASHBOARD_URL`，MCP 仍访问回环代理。
+Codex 中的 `rocketmq-studio-local` 和 `rocketmq-studio-fn-k8s` 运行 Apache 的 `rmqctl mcp stdio`。本地实例为 `moxing-local`，集群实例为 `fn-k8s`。客户端配置保存在 `~/.config/rocketmq-studio/{local,fn-k8s}/`，管理员口令和签名密钥保存在各自的私有 `server.env`。更新实例密钥时须同步更新客户端。[Apache Studio 3.1.0](https://github.com/apache/rocketmq-dashboard/releases/tag/v3.1.0)
 
 ## 与本地开发栈的区别
 
 | 环境 | 连接名 | 说明 |
 |---|---|---|
 | 本地 Docker 栈 | `local`、`local-dev`、`local-root`、`local-moxing` | `java-base-module/本地开发/dev.sh start` 起的 MySQL/Redis/RabbitMQ/Nacos |
-| fn 集群 | `fn-k8s-mysql`、`fn-k8s-redis`、`fn-k8s-rabbitmq`、`fn-k8s-nacos`、`fn-k8s-elasticsearch`、`fn-k8s-rocketmq` | 本目录转发的集群内部服务 |
+| fn 集群 | `fn-k8s-mysql`、`fn-k8s-redis`、`fn-k8s-rabbitmq`、`fn-k8s-nacos`、`fn-k8s-elasticsearch`、`rocketmq-studio-fn-k8s` | 本目录转发的集群内部服务 |
 
 两套连接同时存在、互不影响；每个连接有独立的 CRUD 权限和资源 scope，可在
 `infra-mcp/profiles.json` 里按需收紧。

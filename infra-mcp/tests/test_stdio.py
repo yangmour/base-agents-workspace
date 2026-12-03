@@ -4,17 +4,15 @@ import os
 import sys
 from pathlib import Path
 
-import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
-@pytest.mark.parametrize("service", ["mysql", "rocketmq"])
-def test_actual_stdio_discovery_and_unconfigured_calls(tmp_path, service):
+def test_actual_stdio_discovery_and_unconfigured_calls(tmp_path):
     async def check():
         params = StdioServerParameters(
             command=sys.executable,
-            args=["-m", "infra_mcp", service, "--config", str(tmp_path / "missing.json")],
+            args=["-m", "infra_mcp", "mysql", "--config", str(tmp_path / "missing.json")],
             env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
         )
         async with stdio_client(params) as (read, write):

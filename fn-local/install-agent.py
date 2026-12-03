@@ -25,9 +25,6 @@ env["FN_CONTEXT"] = os.getenv("FN_CONTEXT") or subprocess.check_output(
 state = Path(os.getenv("FN_STATE_DIR", root / ".state")).resolve()
 state.mkdir(mode=0o700, exist_ok=True, parents=True)
 env["FN_STATE_DIR"] = str(state)
-for name in ("FN_PYTHON", "FN_RMQ_DASHBOARD_URL", "FN_RMQ_PASSWORD_FILE", "FN_RMQ_USERNAME"):
-    if name in os.environ:
-        env[name] = os.environ[name]
 job = {
     "Label": label, "ProgramArguments": [sys.executable, str(root / "forward.py"), "periodic"],
     "RunAtLoad": True, "StartInterval": 60, "AbandonProcessGroup": True,

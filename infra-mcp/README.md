@@ -1,7 +1,6 @@
 # Infra MCP 使用说明
 
-MySQL、RocketMQ 两个独立 stdio MCP。
-每个服务支持多个命名连接，每个连接独立控制增删改查权限。客户端调用时必须指定 `connection`。
+本项目提供 MySQL stdio MCP，支持多个命名连接，每个连接独立控制增删改查权限。客户端调用时必须指定 `connection`。
 
 Redis、RabbitMQ、Elasticsearch 和 Nacos 由独立的厂商 MCP 客户端提供。本机的厂商客户端仍从共享的 `profiles.json` 读取连接信息，升级时请保留这些服务的配置和凭据引用。
 
@@ -10,8 +9,9 @@ Redis、RabbitMQ、Elasticsearch 和 Nacos 由独立的厂商 MCP 客户端提�
 - [连接权限与范围](#连接权限与范围)
 - [工具调用](#工具调用)
 - [MySQL 使用](#mysql-使用)
-- [RocketMQ 使用](#rocketmq-使用)
 - [输出限制与常见问题](#输出限制与常见问题)
+
+RocketMQ 本地和 fn-k8s 集群使用 Apache RocketMQ Studio 3.1.0 自带的 `rmqctl mcp stdio`。[官方 rmqctl 文档](https://github.com/apache/rocketmq-dashboard/blob/v3.1.0/rmqctl/README_zh.md)
 
 ## 安装与配置
 
@@ -34,7 +34,6 @@ fi
 例如，`.secrets/mysql-password` 指向配置文件旁的 `.secrets` 目录。跨客户端共用时可使用这些私有文件引用。[配置示例](profiles.example.json)
 
 客户端可调用 `infra-mcp mysql`。指定其他配置时传 `--config "$profile_file"`，或设置环境变量 `INFRA_MCP_CONFIG`。
-将服务名替换为 `rocketmq` 即可启动相应服务。
 手工启动后等待输入是 stdio 的正常状态。没有配置文件时，`list_connections` 返回 `configuration_needed: true`。
 
 从源码运行时，在项目目录创建虚拟环境，再用项目启动脚本。
@@ -58,10 +57,7 @@ uv sync --frozen
 
 ```bash
 codex mcp list
-for service in mysql rocketmq
-do
-  codex mcp add "infra-$service" -- infra-mcp "$service"
-done
+codex mcp add infra-mysql -- infra-mcp mysql
 ```
 
 若已有同名注册，将原条目的启动命令换成模板中的命令。仍用原连接配置时，把它的路径作为 `--config` 参数传入。[官方说明](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
@@ -72,10 +68,7 @@ done
 
 ```bash
 claude mcp list
-for service in mysql rocketmq
-do
-  claude mcp add --transport stdio --scope user "infra-$service" -- infra-mcp "$service"
-done
+claude mcp add --transport stdio --scope user infra-mysql -- infra-mcp mysql
 ```
 
 用户级配置保存在 `~/.claude.json`。仅对单个项目启用时，将
@@ -153,9 +146,6 @@ env:
 | 服务 | scope 字段 | 示例 |
 |---|---|---|
 | MySQL | databases、tables | `["app"]`、`["app.*"]`；表使用完整的库名.表名 |
-| RocketMQ | topics、groups | `["app-*"]`、`["app-*"]` |
-
-RocketMQ 的 Topic、消费组新增与修改同时要求 create 和 update 权限。
 
 ## 工具调用
 
@@ -169,7 +159,6 @@ RocketMQ 的 Topic、消费组新增与修改同时要求 create 和 update 权�
 | 服务 | read | create | update | delete |
 |---|---|---|---|---|
 | MySQL | list_databases、list_tables、describe_table、select_rows | insert_row | update_row | delete_row |
-| RocketMQ | list_topics、get_topic、topic_stats、list_groups、get_group | create_topic、create_group、send_message | update_topic、update_group | delete_topic、delete_group |
 
 ## MySQL 使用
 
@@ -210,46 +199,11 @@ JSON 列可传 JSON 字符串，DECIMAL 可传十进制字符串以保留精度�
 `affected_rows: 0` 也可能是新旧值相同；`outcome_unknown` 表示提交结果未确认，应查询核对后决定是否重试。
 已有触发器和外键级联可能修改其他数据，不受 MCP 直接操作的 scope 保证。
 
-## RocketMQ 使用
-
-在 `profiles.rocketmq` 下添加连接。每个连接使用 RocketMQ Dashboard 2.1 的 HTTP 地址和确切的集群名。该 Dashboard 应只管理这个集群。
-
-```json
-{
-  "profiles": {
-    "rocketmq": {
-      "local": {
-        "url": "http://127.0.0.1:18082",
-        "cluster": "MoxingLocal",
-        "scope": {"topics": ["app-*"], "groups": ["app-*"]}
-      }
-    }
-  }
-}
-```
-
-使用本机或受信任内网的 Dashboard。此入口支持 Dashboard 无登录模式，也可沿用项目 HTTP 选项为受信任的反向代理提供认证。Dashboard 内置网页登录暂未接入。写请求会按 Dashboard 要求先取得 CSRF Cookie。
-
-新增 Topic 和发送普通消息时分别调用 `create` 工具。发送的目标必须是已有的 `NORMAL` Topic。
-
-```json
-{"connection":"local","operation":"create_topic","arguments":{"topic":"app-test","read_queues":2,"write_queues":2,"permission":6,"message_type":"NORMAL"}}
-```
-
-```json
-{"connection":"local","operation":"send_message","arguments":{"topic":"app-test","body":"hello","key":"sample-1","tag":"demo"}}
-```
-
-- `update_topic` 需要显式提供读写队列数、`permission`、`message_type` 和布尔值 `ordered`。先用 `get_topic` 查看现有值。Broker 会校验是否允许所请求的变更。
-- 消费组使用 `group` 参数，可配置 `consume_enabled`、`ordered` 和 `retry_max_times`。`update_group` 保留未指定的字段。`list_groups` 使用 Dashboard 缓存，刚写入的配置以 `get_group` 回读为准。
-- 删除消费组可能同时移除消费位点、重试队列和死信队列。多 Broker 写入可能部分成功，发生异常或收到 `outcome_unknown` 后先核对实际状态再重试。
-- `list_topics`、`list_groups` 使用 `limit` 和 `offset` 翻页。系统 Topic 和消费组不在操作范围内。
-
 ## 输出限制与常见问题
 
 - 公共选项：timeout 默认 10 秒、最大 120；max_items 默认 200；max_output_bytes 默认 131072；redact 默认 true。
-- HTTP 服务和 MySQL 支持 max_response_bytes，默认 1 MiB、范围 1 KiB–16 MiB。
-- HTTP 默认验证 TLS，可设置 ca_file；MySQL 使用 tls=true 启用 TLS，并验证证书与主机名。
+- MySQL 支持 max_response_bytes，默认 1 MiB、范围 1 KiB–16 MiB。
+- MySQL 使用 tls=true 启用 TLS，并验证证书与主机名，可用 ca_file 指定根证书。
 - 返回 truncated=true 时，缩小字段或查询范围并从原游标/offset 重读，不要把截断结果当作完整页。
 - password、token、api_key 等字段默认脱敏，字符串内部嵌入的秘密无法完整识别。
 - permission_denied：检查连接的 CRUD 开关；scope_denied：检查资源名称及范围。

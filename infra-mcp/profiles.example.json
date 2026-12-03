@@ -23,31 +23,6 @@
         "permissions": {"read": true},
         "scope": {"databases": ["app"], "tables": ["app.*"]}
       }
-    },
-    "rocketmq": {
-      "local": {
-        "permissions": {"read": true},
-        "allow_after_approval": ["create", "update", "delete"],
-        "environment": "local",
-        "url": "http://127.0.0.1:18082",
-        "cluster": "MoxingLocal",
-        "scope": {
-          "topics": [
-            "app-*"
-          ],
-          "groups": [
-            "app-*"
-          ]
-        }
-      },
-      "prod-readonly": {
-        "environment": "production",
-        "url": "https://rocketmq.example.invalid",
-        "cluster": "Production",
-        "permissions": {
-          "read": true
-        }
-      }
     }
   }
 }

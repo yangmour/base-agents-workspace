@@ -4,7 +4,3 @@
 [mcp_servers.infra-mysql]
 command = "infra-mcp"
 args = ["mysql"]
-
-[mcp_servers.infra-rocketmq]
-command = "infra-mcp"
-args = ["rocketmq"]

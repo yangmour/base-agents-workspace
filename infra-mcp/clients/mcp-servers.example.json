@@ -5,12 +5,6 @@
       "args": [
         "mysql"
       ]
-    },
-    "infra-rocketmq": {
-      "command": "infra-mcp",
-      "args": [
-        "rocketmq"
-      ]
     }
   }
 }

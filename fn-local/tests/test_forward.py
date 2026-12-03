@@ -36,12 +36,12 @@ class ForwardControlTests(unittest.TestCase):
             stop.assert_not_called()
             start.assert_not_called()
 
-    def test_one_failure_does_not_skip_other_services_or_proxy(self):
+    def test_one_failure_does_not_skip_other_services(self):
         with patch("forward.subprocess.run"), patch("forward.start", side_effect=lambda n: n != "redis") as start:
             self.assertEqual(1, self.run_control("ensure"))
             self.assertEqual([c.args[0] for c in start.call_args_list], list(forward.PORTS))
 
-    def test_proxy_waits_for_its_own_tunnel(self):
+    def test_failed_rocketmq_tunnel_returns_error(self):
         with patch("forward.subprocess.run"), patch("forward.start", return_value=False) as start:
             self.assertEqual(1, self.run_control("ensure", "rocketmq"))
             start.assert_called_once_with("rocketmq")
@@ -52,7 +52,7 @@ class ForwardControlTests(unittest.TestCase):
             self.assertEqual(0, self.run_control("periodic", "rocketmq"))
             start.assert_not_called()
             self.assertEqual(0, self.run_control("ensure", "rocketmq"))
-            self.assertEqual([c.args[0] for c in start.call_args_list], ["rocketmq", "rocketmq-proxy"])
+            self.assertEqual([c.args[0] for c in start.call_args_list], ["rocketmq"])
 
     def test_healthy_owned_tunnel_is_preserved(self):
         with patch("forward.owned", return_value=123), patch("forward.healthy", return_value=True), \

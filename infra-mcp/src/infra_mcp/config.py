@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 ACTIONS = frozenset({"create", "read", "update", "delete"})
-SERVICES = frozenset({"mysql", "rocketmq"})
-RETIRED_SERVICES = frozenset({"jenkins", "kubernetes", "redis", "rabbitmq", "elasticsearch", "nacos"})
+SERVICES = frozenset({"mysql"})
+RETIRED_SERVICES = frozenset({"jenkins", "kubernetes", "redis", "rabbitmq", "elasticsearch", "nacos", "rocketmq"})
 FILE_OPTIONS = frozenset({"username_file", "password_file", "api_key_file", "token_file", "ca_file"})
 
 
@@ -118,10 +118,7 @@ class ConfigStore:
             raise InfraError("invalid_config", "allow_after_approval must be a list of write actions")
         permitted = permitted.union(after_approval)
         scope = raw.get("scope", {})
-        allowed_scope_keys = {
-            "mysql": {"databases", "tables"},
-            "rocketmq": {"topics", "groups"},
-        }[service]
+        allowed_scope_keys = {"databases", "tables"}
         if not isinstance(scope, dict) or set(scope) - allowed_scope_keys:
             raise InfraError("invalid_config", "Invalid resource scope keys")
         for patterns in scope.values():

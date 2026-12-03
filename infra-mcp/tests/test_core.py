@@ -7,7 +7,7 @@ from infra_mcp.config import ConfigStore, InfraError, Profile, integer, secret
 
 
 class DemoService(BaseService):
-    service = "rocketmq"
+    service = "mysql"
     operations = {
         "get": Operation("read", "get value"),
         "set": Operation("update", "update value"),
@@ -27,21 +27,21 @@ class DemoService(BaseService):
 
 def store(tmp_path, profiles):
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({"profiles": {"rocketmq": profiles}}))
+    path.write_text(json.dumps({"profiles": {"mysql": profiles}}))
     return ConfigStore(path)
 
 
 def test_absent_permissions_enables_only_read(tmp_path):
-    p = store(tmp_path, {"local": {}}).get("rocketmq", "local")
+    p = store(tmp_path, {"local": {}}).get("mysql", "local")
     assert p.permissions == {"read"}
 
 
-@pytest.mark.parametrize("retired", ["jenkins", "kubernetes", "redis", "rabbitmq", "elasticsearch", "nacos"])
+@pytest.mark.parametrize("retired", ["jenkins", "kubernetes", "redis", "rabbitmq", "elasticsearch", "nacos", "rocketmq"])
 def test_existing_profile_with_retired_section_still_loads(tmp_path, retired):
     path = tmp_path / "profiles.json"
-    path.write_text(json.dumps({"profiles": {"rocketmq": {"local": {}}, retired: {"old": {}}}}))
+    path.write_text(json.dumps({"profiles": {"mysql": {"local": {}}, retired: {"old": {}}}}))
     config = ConfigStore(path)
-    assert config.get("rocketmq", "local").permissions == {"read"}
+    assert config.get("mysql", "local").permissions == {"read"}
     with pytest.raises(InfraError, match="Unknown service"):
         config.profiles(retired)
 
@@ -54,15 +54,15 @@ def test_file_references_use_config_directory_after_working_directory_changes(tm
     monkeypatch.chdir(tmp_path)
     path = profile_dir / "profiles.json"
     path.write_text(json.dumps({"profiles": {
-        "rocketmq": {"local": {"password_file": "password", "ca_file": str(absolute_ca)}},
+        "mysql": {"local": {"password_file": "password", "ca_file": str(absolute_ca)}},
     }}))
     config = ConfigStore(path.relative_to(tmp_path))
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    rocketmq = config.get("rocketmq", "local")
-    assert secret(rocketmq, "password") == "test-secret"
-    assert rocketmq.options["ca_file"] == str(absolute_ca)
+    mysql = config.get("mysql", "local")
+    assert secret(mysql, "password") == "test-secret"
+    assert mysql.options["ca_file"] == str(absolute_ca)
 
 
 def test_mysql_connections_have_independent_crud_permissions(tmp_path):
@@ -82,7 +82,7 @@ def test_mysql_connections_have_independent_crud_permissions(tmp_path):
 
 
 def test_partial_permissions_deny_unspecified_actions(tmp_path):
-    p = store(tmp_path, {"prod": {"permissions": {"read": True, "delete": False}}}).get("rocketmq", "prod")
+    p = store(tmp_path, {"prod": {"permissions": {"read": True, "delete": False}}}).get("mysql", "prod")
     assert p.permissions == {"read"}
     with pytest.raises(InfraError, match="permission"):
         p.require("update")
@@ -91,7 +91,7 @@ def test_partial_permissions_deny_unspecified_actions(tmp_path):
 @pytest.mark.parametrize("permissions", [{"read": "false"}, {"read": 1}, {"write": True}, [], None])
 def test_permissions_fail_closed_on_invalid_values(tmp_path, permissions):
     with pytest.raises(InfraError):
-        store(tmp_path, {"bad": {"permissions": permissions}}).profiles("rocketmq")
+        store(tmp_path, {"bad": {"permissions": permissions}}).profiles("mysql")
 
 
 def test_configuration_reloads_and_connections_do_not_leak(tmp_path):
@@ -99,7 +99,7 @@ def test_configuration_reloads_and_connections_do_not_leak(tmp_path):
     service = DemoService(cfg)
     assert service.run("a", "read", "get")["data"]["value"] == "a"
     assert service.run("b", "read", "get")["data"]["value"] == "b"
-    cfg.path.write_text(json.dumps({"profiles": {"rocketmq": {"a": {"permissions": {"read": False}}}}}))
+    cfg.path.write_text(json.dumps({"profiles": {"mysql": {"a": {"permissions": {"read": False}}}}}))
     with pytest.raises(InfraError):
         service.run("a", "read", "get")
     with pytest.raises(InfraError):
@@ -142,35 +142,35 @@ def test_backend_errors_never_echo_credentials(tmp_path):
 
 
 def test_scopes_reject_cross_scope_patterns_and_controls(tmp_path):
-    p = store(tmp_path, {"local": {"scope": {"topics": ["app:*", "fixed"]}}}).get("rocketmq", "local")
-    p.check_scope("topics", "app:one")
-    p.check_scope("topics", "app:*")
+    p = store(tmp_path, {"local": {"scope": {"tables": ["app:*", "fixed"]}}}).get("mysql", "local")
+    p.check_scope("tables", "app:one")
+    p.check_scope("tables", "app:*")
     for name in ("other", "*", "app:a\n", "app:[a-z]*"):
         with pytest.raises(InfraError):
-            p.check_scope("topics", name)
+            p.check_scope("tables", name)
 
 
 def test_duplicate_json_keys_rejected(tmp_path):
     path = tmp_path / "config.json"
     path.write_text('{"profiles":{},"profiles":{}}')
     with pytest.raises(InfraError):
-        ConfigStore(path).profiles("rocketmq")
+        ConfigStore(path).profiles("mysql")
 
 
 def test_inline_credentials_rejected(tmp_path):
     with pytest.raises(InfraError):
-        store(tmp_path, {"bad": {"password": "plaintext"}}).profiles("rocketmq")
+        store(tmp_path, {"bad": {"password": "plaintext"}}).profiles("mysql")
 
 
 def test_secret_references_are_exclusive_and_resolved_at_call_time(tmp_path, monkeypatch):
     cfg = store(tmp_path, {"local": {"password_env": "INFRA_TEST_PASSWORD"}})
     monkeypatch.setenv("INFRA_TEST_PASSWORD", "example-one")
-    assert secret(cfg.get("rocketmq", "local"), "password") == "example-one"
+    assert secret(cfg.get("mysql", "local"), "password") == "example-one"
     monkeypatch.setenv("INFRA_TEST_PASSWORD", "example-two")
-    assert secret(cfg.get("rocketmq", "local"), "password") == "example-two"
+    assert secret(cfg.get("mysql", "local"), "password") == "example-two"
     monkeypatch.delenv("INFRA_TEST_PASSWORD")
     with pytest.raises(InfraError):
-        secret(cfg.get("rocketmq", "local"), "password")
+        secret(cfg.get("mysql", "local"), "password")
 
 
 def test_business_data_redaction_and_explicit_opt_out(tmp_path):
@@ -199,4 +199,4 @@ def test_integer_rejects_ambiguous_and_unbounded_input(value):
 @pytest.mark.parametrize("allowed", ["create", ["write"], ["read"], [True], None])
 def test_invalid_approval_permissions_fail_closed(tmp_path, allowed):
     with pytest.raises(InfraError, match="allow_after_approval"):
-        store(tmp_path, {"bad": {"allow_after_approval": allowed}}).get("rocketmq", "bad")
+        store(tmp_path, {"bad": {"allow_after_approval": allowed}}).get("mysql", "bad")

@@ -14,7 +14,6 @@ import time
 ROOT = Path(__file__).resolve().parent
 STATE = Path(os.getenv("FN_STATE_DIR", ROOT / ".state")).absolute()
 NS = os.getenv("FN_NAMESPACE", "develop")
-PROXY = ROOT / "rocketmq-dashboard-proxy.py"
 PORTS = {
     "mysql": (13306, "mysql", 3306),
     "redis": (16379, "redis", 6379),
@@ -22,7 +21,6 @@ PORTS = {
     "nacos": (18848, "nacos", 8848),
     "elasticsearch": (19200, "elasticsearch", 9200),
     "rocketmq": (18083, "rocketmq-dashboard", 8082),
-    "rocketmq-proxy": (18084, None, None),
 }
 
 
@@ -50,15 +48,12 @@ def healthy(name):
                 with sock.makefile("rb") as response:
                     greeting = response.read(5)
                 return len(greeting) == 5 and greeting[4] == 10
-        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=6 if name == "rocketmq-proxy" else 3)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
         try:
-            if name == "rocketmq-proxy":
-                conn.request("GET", "/cluster/list.query")
+            if name == "rocketmq":
+                conn.request("GET", "/readyz")
                 response = conn.getresponse()
-                if response.status != 200:
-                    return False
-                doc = json.loads(response.read(262144))
-                return isinstance(doc, dict) and isinstance(doc.get("data"), dict) and "clusterInfo" in doc["data"]
+                return response.status == 200 and json.loads(response.read(4096)).get("status") == "UP"
             conn.request("HEAD", "/")
             return conn.getresponse().status < 500
         finally:
@@ -88,8 +83,6 @@ def owned(name):
     if pid < 2:
         return None
     cmd = process_command(pid)
-    if name == "rocketmq-proxy":
-        return pid if cmd.endswith(" " + str(PROXY)) else None
     if cmd.endswith(f" {Path(__file__).resolve()} watch {name}"):
         return pid
     # Existing installations saved the PID of the original sh supervisor.
@@ -107,7 +100,7 @@ def owns_listener(name, owner):
         if pid == str(owner):
             return True
         parent = subprocess.run(["ps", "-p", pid, "-o", "ppid="], capture_output=True, text=True)
-        if parent.stdout.strip() == str(owner) and name != "rocketmq-proxy":
+        if parent.stdout.strip() == str(owner):
             return " ".join(tunnel_args(name)[-5:]) in process_command(pid)
     return False
 
@@ -122,7 +115,7 @@ def stop(name):
             children = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True)
             os.kill(pid, signal.SIGTERM)
             for child in children.stdout.split():
-                if name != "rocketmq-proxy" and " ".join(tunnel_args(name)[-5:]) in process_command(child):
+                if " ".join(tunnel_args(name)[-5:]) in process_command(child):
                     try:
                         os.kill(int(child), signal.SIGTERM)
                     except ProcessLookupError:
@@ -147,10 +140,7 @@ def start(name):
     if listening(name):
         print("[busy]", name, PORTS[name][0], file=sys.stderr)
         return False
-    if name == "rocketmq-proxy":
-        args = [os.getenv("FN_PYTHON") or sys.executable, str(PROXY)]
-    else:
-        args = [sys.executable, str(Path(__file__).resolve()), "watch", name]
+    args = [sys.executable, str(Path(__file__).resolve()), "watch", name]
     with (STATE / (name + ".log")).open("ab") as log:
         process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log,
                                    stderr=log, start_new_session=True)
@@ -174,7 +164,7 @@ def main():
     if os.getenv("FN_KUBECONFIG"):
         os.environ["KUBECONFIG"] = os.environ["FN_KUBECONFIG"]
     if args.action == "watch":
-        if not args.name or args.name == "rocketmq-proxy":
+        if not args.name:
             parser.error("watch requires a tunnel name")
         if not os.getenv("FN_CONTEXT"):
             os.environ["FN_CONTEXT"] = subprocess.check_output(
@@ -185,8 +175,6 @@ def main():
     os.umask(0o077)
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     names = [args.name] if args.name else list(PORTS)
-    if args.name == "rocketmq" and args.action not in ("logs", "status"):
-        names.append("rocketmq-proxy")
     if args.action == "logs":
         for name in names:
             path = STATE / (name + ".log")
@@ -224,9 +212,7 @@ def main():
                     paused.unlink(missing_ok=True)
                 if args.action == "restart":
                     stop(name)
-                if name == "rocketmq-proxy" and "rocketmq" in failed:
-                    failed.append(name)
-                elif not start(name):
+                if not start(name):
                     failed.append(name)
             except (OSError, subprocess.SubprocessError) as exc:
                 print(name, exc, file=sys.stderr)

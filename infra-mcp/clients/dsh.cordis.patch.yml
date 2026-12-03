@@ -8,11 +8,3 @@
       command: infra-mcp
       args:
       - mysql
-  - id: infra-rocketmq
-    name: '@deepseek-ai/dsh-mcp-client'
-    config:
-      serverName: infra-rocketmq
-      transport: stdio
-      command: infra-mcp
-      args:
-      - rocketmq

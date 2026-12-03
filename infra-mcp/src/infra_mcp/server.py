@@ -17,10 +17,10 @@ from .config import ConfigStore, InfraError, SERVICES
 
 def build_server(service: str, config_path: str | Path) -> FastMCP:
     from .mysql_service import MySQLService
-    from .rocketmq_service import RocketMQService
 
-    classes = {"mysql": MySQLService, "rocketmq": RocketMQService}
-    backend = classes[service](ConfigStore(config_path))
+    if service != "mysql":
+        raise ValueError(f"Unknown service: {service}")
+    backend = MySQLService(ConfigStore(config_path))
     mcp = FastMCP(f"infra-{service}", instructions=(
         "Infrastructure operations. First list_connections and list_operations; always select an explicit connection. "
         "Reads are direct. Every create, update and delete requires interactive one-time user approval. "
@@ -82,7 +82,7 @@ def build_server(service: str, config_path: str | Path) -> FastMCP:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="MySQL and RocketMQ MCP")
+    parser = argparse.ArgumentParser(description="MySQL MCP")
     parser.add_argument("service", choices=sorted(SERVICES))
     parser.add_argument("--config", type=Path, default=profile_file())
     args = parser.parse_args()
