@@ -27,9 +27,6 @@ def build_server(service: str, config_path: str | Path) -> FastMCP:
     classes = {"redis": RedisService, "rabbitmq": RabbitMQService,
                "elasticsearch": ElasticsearchService, "kubernetes": KubernetesService,
                "nacos": NacosService, "mysql": MySQLService, "rocketmq": RocketMQService}
-    if service == "jenkins":
-        from .jenkins_service import JenkinsService
-        classes["jenkins"] = JenkinsService
     backend = classes[service](ConfigStore(config_path))
     mcp = FastMCP(f"infra-{service}", instructions=(
         "Infrastructure operations. First list_connections and list_operations; always select an explicit connection. "
@@ -93,7 +90,7 @@ def build_server(service: str, config_path: str | Path) -> FastMCP:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Redis, RabbitMQ, Elasticsearch, Kubernetes, Nacos, MySQL, RocketMQ and Jenkins MCP")
+    parser = argparse.ArgumentParser(description="Redis, RabbitMQ, Elasticsearch, Kubernetes, Nacos, MySQL and RocketMQ MCP")
     parser.add_argument("service", choices=sorted(SERVICES))
     parser.add_argument("--config", type=Path, default=profile_file())
     parser.add_argument("--stdio-tunnel", nargs=argparse.REMAINDER,

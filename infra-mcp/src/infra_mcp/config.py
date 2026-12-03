@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 ACTIONS = frozenset({"create", "read", "update", "delete"})
-SERVICES = frozenset({"redis", "rabbitmq", "elasticsearch", "kubernetes", "nacos", "mysql", "rocketmq", "jenkins"})
+SERVICES = frozenset({"redis", "rabbitmq", "elasticsearch", "kubernetes", "nacos", "mysql", "rocketmq"})
 FILE_OPTIONS = frozenset({"username_file", "password_file", "api_key_file", "token_file", "ca_file", "kubeconfig"})
 
 
@@ -91,7 +91,8 @@ class ConfigStore:
             raise InfraError("invalid_config", "Cannot read a valid JSON configuration") from None
         if not isinstance(data, dict) or set(data) != {"profiles"} or not isinstance(data["profiles"], dict):
             raise InfraError("invalid_config", "Expected an object containing profiles grouped by service")
-        if set(data["profiles"]) - SERVICES:
+        # Older shared profiles can still contain the retired Jenkins section.
+        if set(data["profiles"]) - SERVICES - {"jenkins"}:
             raise InfraError("invalid_config", "Unknown service in profiles")
         section = data["profiles"].get(service, {})
         if not isinstance(section, dict):
@@ -115,11 +116,6 @@ class ConfigStore:
         ):
             raise InfraError("invalid_config", "allow_after_approval must be a list of write actions")
         permitted = permitted.union(after_approval)
-        if service == "jenkins":
-            grants = raw.get("capabilities", [])
-            if not isinstance(grants, list) or not all(isinstance(g, str) and g in
-                    {"deploy", "rollback", "configure", "cancel"} for g in grants):
-                raise InfraError("invalid_config", "Unsupported Jenkins capabilities")
         scope = raw.get("scope", {})
         allowed_scope_keys = {
             "redis": {"key_patterns"}, "rabbitmq": {"vhosts", "queues", "exchanges"},
@@ -127,7 +123,6 @@ class ConfigStore:
             "nacos": {"namespaces", "groups", "data_ids", "services"},
             "mysql": {"databases", "tables"},
             "rocketmq": {"topics", "groups"},
-            "jenkins": {"jobs"},
         }[service]
         if not isinstance(scope, dict) or set(scope) - allowed_scope_keys:
             raise InfraError("invalid_config", "Invalid resource scope keys")

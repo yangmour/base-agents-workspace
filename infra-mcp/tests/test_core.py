@@ -36,6 +36,15 @@ def test_absent_permissions_enables_only_read(tmp_path):
     assert p.permissions == {"read"}
 
 
+def test_existing_profile_with_retired_jenkins_section_still_loads(tmp_path):
+    path = tmp_path / "profiles.json"
+    path.write_text(json.dumps({"profiles": {"redis": {"local": {}}, "jenkins": {"old": {}}}}))
+    config = ConfigStore(path)
+    assert config.get("redis", "local").permissions == {"read"}
+    with pytest.raises(InfraError, match="Unknown service"):
+        config.profiles("jenkins")
+
+
 def test_file_references_use_config_directory_after_working_directory_changes(tmp_path, monkeypatch):
     profile_dir = tmp_path / "local profiles"
     profile_dir.mkdir()
