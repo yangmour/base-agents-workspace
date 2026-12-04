@@ -143,18 +143,18 @@ codex mcp list
 
 ## 4. 在 MCP 客户端做验收
 
-### 在 DeepSeek Harness（DSH）扫描和安装
+### 在 DeepSeek Harness（DSH）配置和验证
 
-先按第 2、3 节在同一台开发机安装上游程序、恢复私有连接并注册到 Codex。启动一次 DSH Desktop 以创建 `desktop` profile。从本仓库根目录运行：
+本机已配置的服务可直接在 DSH 的 MCP 管理界面查看连接状态和工具列表。新机器先按第 2、3 节安装上游程序并恢复私有连接，再在 DSH Desktop 的 MCP 管理器中添加所需的官方入口：
 
-```sh
-uv run --no-project --python '>=3.11' --with PyYAML python tools/dsh-mcp/install.py
-uv run --no-project --python '>=3.11' --with PyYAML python tools/dsh-mcp/install.py --apply
-```
+| Codex 私有配置中的字段 | 在 DSH 中填写 |
+|---|---|
+| `command`、`args`、`env`、`cwd` | 选择 stdio，填写可执行文件的绝对路径，按原顺序逐项填写参数，并按需设置环境变量和工作目录 |
+| `url`、`http_headers` 或 `env_http_headers` | 选择 Streamable HTTP，填写端点和请求头。引用环境变量的请求头可使用 DSH 凭据模板，如 `${credential:JENKINS_MCP_AUTHORIZATION}` |
 
-第一条只扫描并列出名称。第二条把启用的连接注册到 DSH 内置 MCP 管理器，同时迁移同名的旧客户端条目。已有 Python 3.11+ 和 PyYAML 时也可以直接用该 Python 运行脚本。默认读取 `~/.codex/config.toml`，写入 `~/.dsh/profiles/desktop/`。自定义目录使用 `CODEX_HOME`、`DSH_HOME`，其他已有 profile 可用 `--profile <名称>`。本机配置包含连接参数和认证信息，应保存在用户私有目录。
+例如，添加 `mysql-official` 时，从本机的 Codex 配置复制已安装的 Python 路径，并将 `-I` 和私有 `launch.py` 的绝对路径作为两个参数。工具允许列表、禁用列表及写入确认策略需在目标客户端单独核对。若从已验证的 DSH 私有 profile 迁移，这些设置和 profile 引用的本地插件文件也要一起恢复，并核对绝对路径。
 
-重新打开对应的 DSH profile，在 MCP 管理界面查看各服务的连接状态和发现的工具。安装范围包括下表的 14 个中间件及运维入口，以及已配置的 4 个阿里云入口。DSH 使用以下短名，其他服务沿用 Codex 注册名：
+本机的 14 个中间件及运维入口和 4 个阿里云入口中，以下三个在 DSH 使用短名，其余沿用 Codex 注册名。
 
 | Codex 注册名 | DSH 名称 |
 |---|---|
@@ -162,7 +162,7 @@ uv run --no-project --python '>=3.11' --with PyYAML python tools/dsh-mcp/install
 | `elasticsearch-official-fn-k8s-elasticsearch` | `es-fn-k8s-elasticsearch` |
 | `rabbitmq-official-fn-k8s-rabbitmq` | `rabbitmq-fn-k8s-rabbitmq` |
 
-在 DSH 新会话中输入“调用 `mysql-official` 的 `ping`，连接 ID 是 `infra/fn-k8s-mysql`，显示实际结果”，检查返回的行是否为 `[[1]]`。再让 DSH 调用 `redis-official-local` 的 `dbsize` 检查本地连接。其余入口按下表逐项验证。脚本同步工具允许列表、禁用列表及逐次确认策略；MySQL 写入权限仍取决于具体连接的数据库账号。Codex 注册或策略变化后，再次扫描并执行 `--apply`。
+在 DSH 新会话中输入“调用 `mysql-official` 的 `ping`，连接 ID 是 `infra/fn-k8s-mysql`，显示实际结果”，检查返回的行是否为 `[[1]]`。再让 DSH 调用 `redis-official-local` 的 `dbsize` 检查本地连接。其余入口按下表逐项验证。MySQL 写入权限取决于具体连接的数据库账号。连接参数或权限策略有变更时，在 DSH 更新对应配置后重新验证。
 
 2026-12-04 从本机 Desktop 配置启动 DSH 管理器验收，18 个入口均显示 `connected` 并列出工具。实调通过的有集群 MySQL 的 `ping`、本地 MySQL 的 `select_rows`、本地 Redis 的 `dbsize`、本地 RocketMQ 的实例能力和 Broker 查询，以及阿里云 SLS 的项目列表。MySQL 共发现 7 个工具，写入确认策略也已验证。
 

@@ -145,9 +145,9 @@ SLS 的 `--profile` 应与自己的登录配置一致。如果 `aliyun` 或 `kub
 
 ### 同步到 DeepSeek Harness（DSH）
 
-同一台机器上的 DSH Desktop 可以导入上述四个注册，复用启动器、阿里云 CLI 身份和工具访问策略。重新打开 profile 后，在 DSH 会话里指定 `alibabacloud-ack` 调用 `list_clusters` 查询已授权地域的集群，或指定 `alibabacloud-rds` 调用 `describe_db_instances` 查询该地域的实例。安装命令见[DSH 扫描与安装步骤](./自建中间件的上游MCP安装与验证.md#在-deepseek-harnessdsh扫描和安装)。
+在 DSH Desktop 的 MCP 管理器中添加上述四个官方入口，复用同一台机器上的启动器和阿里云 CLI 身份，并核对工具访问策略。重新打开 profile 后，在 DSH 会话里指定 `alibabacloud-ack` 调用 `list_clusters` 查询已授权地域的集群，或指定 `alibabacloud-rds` 调用 `describe_db_instances` 查询该地域的实例。字段对应关系见 [DSH 配置和验证](./自建中间件的上游MCP安装与验证.md#在-deepseek-harnessdsh配置和验证)。
 
-对于官方 SLS stdio 代理，导入器在 DSH 侧补充已验证的协议头 `MCP-Protocol-Version=2025-11-25`，已有显式协议头时沿用原值。这解决了 DSH 打开长订阅后等待工具列表超时的问题。可在会话里调用 `sls_list_projects {"size":1}` 验证。
+使用官方 SLS stdio 代理时，如未显式指定协议头，可在 DSH 的启动参数末尾依次添加 `--headers` 和 `MCP-Protocol-Version=2025-11-25`。这解决了 DSH 打开长订阅后等待工具列表超时的问题。可在会话里调用 `sls_list_projects {"size":1}` 验证。
 
 ### 验证四个阿里云官方 MCP 入口
 
