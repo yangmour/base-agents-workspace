@@ -77,13 +77,13 @@ macOS 在本目录执行 `python3 install-agent.py` 安装当前用户的 Launch
 
 `./forward.sh start rocketmq` 将 `127.0.0.1:18083` 转发到集群内的 Studio 网页及 API，健康检查使用 `/readyz`。集群网页也可通过 [HTTPS 管理入口](https://rocketmq-ui.xiwen.dpdns.org) 访问。
 
-Codex 中的 `rocketmq-studio-local` 和 `rocketmq-studio-fn-k8s` 运行 Apache 的 `rmqctl mcp stdio`。本地实例为 `moxing-local`，集群实例为 `fn-k8s`。客户端配置保存在 `~/.config/rocketmq-studio/{local,fn-k8s}/`，管理员口令和签名密钥保存在各自的私有 `server.env`。更新实例密钥时须同步更新客户端。[Apache Studio 3.1.0](https://github.com/apache/rocketmq-dashboard/releases/tag/v3.1.0)
+Codex 中的 `rocketmq-studio-local` 和 `rocketmq-studio-fn-k8s` 运行 Apache 的 `rmqctl mcp stdio`。本地实例 ID 可在本地 Studio 的实例列表中查看，集群实例为 `fn-k8s`。客户端配置保存在 `~/.config/rocketmq-studio/{local,fn-k8s}/`，管理员口令和签名密钥保存在各自的私有 `server.env`。更新实例密钥时须同步更新客户端。[Apache Studio 3.1.0](https://github.com/apache/rocketmq-dashboard/releases/tag/v3.1.0)
 
 ## 与本地开发栈的区别
 
 | 环境 | 连接名 | 说明 |
 |---|---|---|
-| 本地 Docker 栈 | `local`、`local-dev`、`local-root`、`local-moxing` | `java-base-module/本地开发/dev.sh start` 起的 MySQL/Redis/RabbitMQ/Nacos |
+| 本地 Docker 栈 | 例如 `local`、`local-dev`、`local-root` | `java-base-module/本地开发/dev.sh start` 起的 MySQL/Redis/RabbitMQ/Nacos |
 | fn 集群 | `fn-k8s-mysql`、`fn-k8s-redis`、`fn-k8s-rabbitmq`、`fn-k8s-nacos`、`fn-k8s-elasticsearch`、`rocketmq-studio-fn-k8s` | 本目录转发的集群内部服务 |
 
 两套连接同时存在、互不影响；每个连接有独立的 CRUD 权限和资源 scope，可在
