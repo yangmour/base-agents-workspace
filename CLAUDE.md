@@ -15,7 +15,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 根目录 `.gitignore` 会忽略 `java-base-module/`、`node-base-module/`、`fn-devops/`、`browser-input-assistant/` 等子项目目录；这些目录通常是独立 Git 仓库或外部项目目录。执行 `git status`、查看历史、提交或判断 diff 前，先确认当前所在的 Git 仓库上下文，不要只看最外层工作区状态。
 
-根目录 `.java-version` 为 `21`；后端默认按 JDK 21 工作。
+根目录和后端的 `.java-version` 均为 `25`。开发、构建、测试和部署统一使用 JDK 25。
 
 当前根目录未发现 `README.md`、`.cursor/rules/`、`.cursorrules`、`.github/copilot-instructions.md`。
 
@@ -25,7 +25,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Maven 根工程 `groupId` 为 `com.xiwen`，`artifactId` 为 `base-module`，工程名为 `java-base-module`。
 - 默认版本占位为 `${revision}`，`revision` 默认值是 `0.0.1-SNAPSHOT`；CI/CD 或本地构建通常可显式传入 `-Drevision=1.0`。
-- 默认 JDK 21，核心栈包括 Spring Boot `3.2.0`、Spring Cloud `2023.0.0`、Spring Cloud Alibaba `2023.0.0.0-RC1`、MyBatis-Plus `3.5.15`、Redis/Redisson、Caffeine、RabbitMQ、Knife4j `4.5.0`、XXL Job、Spring AI Alibaba BOM。
+- 默认 JDK 25，核心栈包括 Spring Boot `3.5.15`、Spring Cloud `2025.0.3`、Spring Cloud Alibaba `2025.0.0.0`、MyBatis-Plus `3.5.15`、Redis/Redisson、Caffeine、RabbitMQ、Knife4j `4.5.0`、XXL Job、Spring AI Alibaba BOM。
 - 顶层模块：`common/` 与 `server/`。
 - `common/` 是公共能力层：
   - `base-contract`：独立的 `RI`、整数错误码、`BusinessException`、`PageRequest`/`PageResult` 与通用上下文。

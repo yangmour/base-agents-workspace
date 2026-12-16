@@ -4,7 +4,7 @@
 
 本仓库是多区域工作区，包含多个相对独立的子项目。提交前先确认当前 Git 上下文；根目录 `.gitignore` 会忽略主要子项目目录。
 
-- `java-base-module/`：JDK 21 + Maven 多模块后端。公共能力在 `common/`，可部署服务在 `server/`。
+- `java-base-module/`：JDK 25 + Maven 多模块后端。公共能力在 `common/`，可部署服务在 `server/`。
 - `node-base-module/base-admin-web/`：Vue 3 + TypeScript + Vite 管理后台。源码主要在 `src/api`、`src/router`、`src/stores`、`src/types`、`src/utils`、`src/views`。
 - `node-base-module/weixin-bot-admin/`：轻量 Vue 3 + Vite 前端，资源在 `src/assets`，组件在 `src/components`。
 - `node-base-module/deploy-transform/`：Compose 与 Kubernetes 配置转换工具。源码在 `src/`，测试在 `test/`，示例在 `examples/`。
