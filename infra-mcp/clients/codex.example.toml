@@ -1,5 +1,5 @@
-# Merge these blocks into your Codex config; do not replace existing settings.
-# Install infra-mcp and make it available on the client PATH.
+# 将以下配置块合并到现有的 Codex 配置中，保留原有设置。
+# 安装 infra-mcp，并确保客户端能通过 PATH 找到它。
 
 [mcp_servers.infra-mysql]
 command = "infra-mcp"

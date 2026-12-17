@@ -107,7 +107,7 @@ def test_concurrent_approvals_and_cancellation_are_isolated(mysql_server, monkey
             first = asyncio.create_task(delete("first"))
             await asyncio.wait_for(pending.wait(), 2)
             assert not (await delete("second")).isError
-            # Disconnect while one request is still waiting for a decision.
+            # 在仍有一个请求等待审批时断开连接。
             first.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await first

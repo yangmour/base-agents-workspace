@@ -1,4 +1,4 @@
-"""Reloadable named profiles and the authorization boundary shared by all backends."""
+"""支持重新加载具名配置，并为所有后端统一划定授权范围。"""
 from __future__ import annotations
 
 import fnmatch
@@ -55,7 +55,7 @@ class Profile:
     def check_scope(self, kind: str, value: str) -> None:
         validate_name(value, kind)
         patterns = self.scope.get(kind, ["*"])
-        # A caller-supplied glob must not broaden the configured resource boundary.
+        # 调用方传入的通配符模式不得扩大配置允许访问的资源范围。
         if any(c in value for c in "*?["):
             allowed = "*" in patterns or value in patterns
         else:
@@ -92,7 +92,7 @@ class ConfigStore:
             raise InfraError("invalid_config", "Cannot read a valid JSON configuration") from None
         if not isinstance(data, dict) or set(data) != {"profiles"} or not isinstance(data["profiles"], dict):
             raise InfraError("invalid_config", "Expected an object containing profiles grouped by service")
-        # Shared profiles can also supply connection settings to vendor MCP clients.
+        # 共享配置也可以为供应商提供的 MCP 客户端指定连接参数。
         if set(data["profiles"]) - SERVICES - RETIRED_SERVICES:
             raise InfraError("invalid_config", "Unknown service in profiles")
         section = data["profiles"].get(service, {})
@@ -132,7 +132,7 @@ class ConfigStore:
             if key in raw and type(raw[key]) is not bool:
                 raise InfraError("invalid_config", f"{key} must be a boolean")
         options = {k: v for k, v in raw.items() if k not in {"scope", "permissions", "allow_after_approval"}}
-        # Clients can start the same server from different working directories.
+        # 不同客户端可能从不同的工作目录启动同一个服务。
         for key in FILE_OPTIONS & options.keys():
             value = options[key]
             if isinstance(value, str) and value.strip():

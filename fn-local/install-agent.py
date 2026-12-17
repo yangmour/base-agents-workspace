@@ -1,4 +1,4 @@
-"""Install the current user's launchd recovery job for the selected Kubernetes context."""
+"""为当前用户安装 launchd 恢复任务，使用选定的 Kubernetes 上下文。"""
 import os
 from pathlib import Path
 import plistlib

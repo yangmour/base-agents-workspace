@@ -126,7 +126,7 @@ async def exercise(config, password, schema, admin, port, checks):
                         request.update(operation=operation, arguments=arguments or {})
                     result = await session.call_tool(tool, request)
                     raw = " ".join(item.text for item in result.content if item.type == "text")
-                    # Inspect complete error payloads, but never persist arbitrary backend text.
+                    # 检查完整的错误响应，但不保存后端返回的任意文本。
                     if result.isError:
                         protected = [*hidden, *([password] if password else [])]
                         check("Error payload withholds credentials and supplied sensitive literals", all(value not in raw for value in protected))
@@ -164,7 +164,7 @@ async def exercise(config, password, schema, admin, port, checks):
                 await call("read", "select_rows", {"table": "composite_items"}, "items-only", "scope_denied")
                 await call("read", "select_rows", {"database": "mysql", "table": "user"}, denied=("scope_denied", "invalid_argument"))
 
-                # Only metadata names are scanned outside the test schema; scope must filter output.
+                # 测试库之外只扫描元数据名称，输出仍须按授权范围过滤。
                 found = []
                 offset = 0
                 for _ in range(20):
@@ -230,8 +230,8 @@ async def exercise(config, password, schema, admin, port, checks):
                 await call("create", "insert_row", {"table": "items", "values": {"name": literal, "quantity": 1}}, denied="backend_error", hidden=(literal,))
                 check("Failed INSERT adds no row", scalar(admin, "SELECT COUNT(*) FROM items") == 3)
 
-                # A separate test-owned transaction holds a row lock. The MCP must
-                # report failure without committing or leaking its SQL/parameters.
+                # 测试用独立事务持有行锁。MCP 必须报告操作失败，
+                # 不得提交事务，也不得泄露 SQL 或参数。
                 locker = connect_admin(port, password)
                 try:
                     locker.begin()
@@ -296,7 +296,7 @@ def main():
                 json.dump(profiles_for(schema, args.port), stream)
             asyncio.run(exercise(config, password, schema, admin, args.port, checks))
     except BaseException as error:
-        # Raw driver/ExceptionGroup diagnostics can contain values and DSNs.
+        # 驱动和 ExceptionGroup 的原始诊断信息可能包含数据值和数据源连接串。
         failure = type(error).__name__
     finally:
         if admin is not None:
@@ -306,7 +306,7 @@ def main():
                 pass
         if cleanup["schema_created"]:
             try:
-                # Drop only a successfully created UUID schema owned by this run.
+                # 只删除本次测试成功创建且以 UUID 标识的数据库。
                 if not re.fullmatch(r"infra_mcp_smoke_[0-9a-f]{32}", schema):
                     raise RuntimeError("Invalid owned schema marker")
                 connection = connect_admin(args.port, password)

@@ -1,4 +1,4 @@
-"""Manage the fn loopback forwards. The periodic check also respects manual stops."""
+"""管理 fn 的本地回环端口转发。定期检查时也不会重启手动停止的转发。"""
 import argparse
 import fcntl
 import http.client
@@ -85,7 +85,7 @@ def owned(name):
     cmd = process_command(pid)
     if cmd.endswith(f" {Path(__file__).resolve()} watch {name}"):
         return pid
-    # Existing installations saved the PID of the original sh supervisor.
+    # 旧版安装记录的是原先负责监控转发的 sh 进程的 PID。
     args = " ".join(tunnel_args(name)[-5:])
     if cmd.startswith("sh -c while :;") and args in cmd and str(STATE / (name + ".log")) in cmd:
         return pid
@@ -111,7 +111,7 @@ def stop(name):
         if os.getpgid(pid) == pid:
             os.killpg(pid, signal.SIGTERM)
         else:
-            # Legacy supervisors share a process group with their launcher.
+            # 旧版监控进程与启动它的进程共用一个进程组。
             children = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True)
             os.kill(pid, signal.SIGTERM)
             for child in children.stdout.split():

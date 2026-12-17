@@ -1,7 +1,7 @@
-"""Bounded transport for pinned PyMySQL 1.2.3 (private protocol API).
+"""基于固定版本 PyMySQL 1.2.3 的私有协议接口，限制传输耗时和接收字节数。
 
-One connection belongs to one MCP operation. Its receive budget includes the
-handshake, metadata and results, and cannot reset on each query or packet.
+每个连接只用于一次 MCP 操作。握手、元数据和结果集共用同一个接收限额，
+不能在每次查询或接收数据包时重置。
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ class BoundedConnection(Connection):
         super().__init__(**kwargs)
 
     def force_close(self):
-        # Never use cursor.close(): unbuffered results may drain indefinitely.
+        # 不要调用 cursor.close()，否则可能一直等待读完未缓冲的结果集。
         self._force_close()
 
     def check_deadline(self):
@@ -56,8 +56,8 @@ class BoundedConnection(Connection):
         self.check_deadline()
 
     def _open_socket(self):
-        # socket.create_connection resets its timeout for every DNS address.
-        # Share one deadline instead; blocking platform DNS itself is best effort.
+        # socket.create_connection 会为 DNS 返回的每个地址重置超时时间。
+        # 这里共用一个截止时间，但无法严格限制系统 DNS 解析本身的阻塞时长。
         addresses = socket.getaddrinfo(self.host, self.port, 0, socket.SOCK_STREAM)
         self.check_deadline()
         for family, kind, protocol, _, address in addresses:
@@ -83,9 +83,9 @@ class BoundedConnection(Connection):
             self.force_close()
             raise InfraError("result_too_large", "MySQL response exceeds the connection receive limit; narrow the query")
         result = bytearray()
-        # BufferedReader.read(n) may wait through arbitrarily many fragments.
-        # read1 makes at most one underlying read, allowing deadline checks
-        # between fragments as well as before allocating a declared packet.
+        # BufferedReader.read(n) 可能一直等待数据到齐，期间收到的分片数没有上限。
+        # read1 每次最多执行一次底层读取，既可以在两次读取之间检查是否超时，
+        # 也可以在按声明的包长分配内存前检查是否超时。
         while len(result) < num_bytes:
             remaining = self.check_deadline()
             timeout = min(self._read_timeout or remaining, remaining)
@@ -114,8 +114,8 @@ class BoundedConnection(Connection):
         self._write_timeout = min(self._write_timeout or remaining, remaining)
         super()._write_bytes(data)
         remaining = self.check_deadline()
-        # TLS wrapping follows SSLRequest directly; it must inherit the updated
-        # remaining budget rather than the timeout from before sendall.
+        # 发送 SSLRequest 后会立即建立 TLS 连接。此时必须使用更新后的剩余时间，
+        # 不能沿用调用 sendall 之前的超时值。
         timeout = min(self._read_timeout or remaining, self._write_timeout, remaining)
         self._sock.settimeout(timeout)
         self._current_timeout = timeout

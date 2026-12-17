@@ -1,4 +1,4 @@
-"""MySQL boundary tests use a deterministic connection; no real database is contacted."""
+"""MySQL 边界测试使用行为确定的模拟连接，不访问真实数据库。"""
 import importlib.util
 import json
 import ssl
@@ -368,7 +368,7 @@ def test_close_error_does_not_turn_known_committed_write_into_failure(monkeypatc
 
 def test_unique_not_null_index_is_not_a_primary_key(monkeypatch):
     backend, connection, _ = service(monkeypatch)
-    # COLUMN_KEY can say PRI for a UNIQUE NOT NULL index when no PRIMARY KEY exists.
+    # 没有主键时，UNIQUE NOT NULL 索引的 COLUMN_KEY 也可能显示为 PRI。
     connection.primary = []
     with pytest.raises(InfraError) as error:
         run(backend, 'delete_row', table='items', key={'id': 1, 'tenant': 2})
@@ -506,7 +506,7 @@ def test_numeric_input_for_text_primary_key_cannot_change_one_of_many_coerced_ma
     backend, connection, _ = service(monkeypatch)
     connection.columns[0]['column_type'] = 'varchar(64)'
     connection.primary = [{'column_name': 'id'}]
-    # WHERE id = 0 would match both nonnumeric PKs. Only one changes, so rowcount=1 cannot catch it.
+    # WHERE id = 0 会匹配两个非数字主键，但只有一行发生变化，检查 rowcount=1 无法发现误匹配。
     connection.rows = [{'id': 'alpha', 'name': 'old'}, {'id': 'beta', 'name': 'new'}]
     connection.rowcount = 1
     with pytest.raises(InfraError):

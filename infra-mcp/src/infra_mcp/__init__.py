@@ -1,3 +1,3 @@
-"""Infrastructure MCP servers with explicit named-profile authorization."""
+"""基础设施 MCP 服务通过具名配置显式授权。"""
 
 __version__ = "0.1.0"

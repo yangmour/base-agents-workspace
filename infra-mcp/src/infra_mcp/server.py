@@ -1,4 +1,4 @@
-"""stdio MCP entry points; authorization is enforced by BaseService, not tool hints."""
+"""stdio MCP 服务入口。BaseService 负责强制执行授权检查，工具提示仅供参考。"""
 from __future__ import annotations
 
 import argparse

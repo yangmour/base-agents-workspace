@@ -1,4 +1,4 @@
-"""Fixed action authorization, sanitized errors and bounded results."""
+"""按预先定义的操作类型授权，对错误信息脱敏并限制结果大小。"""
 from __future__ import annotations
 
 import base64
@@ -102,7 +102,7 @@ class BaseService:
         if action not in ACTIONS or op.action != action:
             raise InfraError("permission_denied", "Operation does not belong to the requested CRUD action")
         profile = self.config.get(self.service, connection)
-        # Check the fixed classification before opening sockets or starting subprocesses.
+        # 打开套接字或启动子进程前，先核对操作的预设分类。
         profile.require(action)
         for extra in op.additional_permissions:
             profile.require(extra)
@@ -121,7 +121,7 @@ class BaseService:
         except InfraError:
             raise
         except Exception as error:
-            # Backend exceptions often contain DSNs, HTTP auth, or full command lines.
+            # 后端异常往往包含数据源连接串、HTTP 认证信息或完整命令行。
             raise InfraError("backend_error", f"{self.service} request failed ({type(error).__name__}); check connection settings and backend availability") from None
         return {"ok": True, "connection": connection, "operation": operation, "data": data,
                 "truncated": truncated, "redacted": redacted}

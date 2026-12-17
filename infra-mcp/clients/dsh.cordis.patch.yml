@@ -1,4 +1,4 @@
-# DeepSeek Harness: load with dsh web --patch <this-file>.
+# 在 DeepSeek Harness 中使用 dsh web --patch <this-file> 加载此文件。
 - insert:
   - id: infra-mysql
     name: '@deepseek-ai/dsh-mcp-client'

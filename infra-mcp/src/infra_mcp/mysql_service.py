@@ -1,4 +1,4 @@
-"""Scoped MySQL metadata and single-row CRUD, with no caller-supplied SQL."""
+"""在授权范围内查询 MySQL 元数据并执行单行增删改查，禁止调用方传入 SQL。"""
 from __future__ import annotations
 
 import datetime
@@ -66,8 +66,8 @@ def _known_fields(value, allowed):
 
 def _primary_value(value, column_type):
     family = column_type.split('(', 1)[0].split(' ', 1)[0].lower()
-    # Implicit numeric comparisons can match several distinct string/BIGINT keys.
-    # Enforce compatible types, retaining exact DECIMAL literals instead of doubles.
+    # 隐式数值比较可能同时匹配多个不同的字符串键或 BIGINT 键。
+    # 因此必须校验类型兼容性，并保留 DECIMAL 字面量的精度，避免转换为双精度浮点数。
     if family in {'tinyint', 'smallint', 'mediumint', 'int', 'integer', 'bigint', 'bit', 'year'}:
         if type(value) is int:
             return value
@@ -105,7 +105,7 @@ class MySQLService(BaseService):
 
     def _prepare(self, profile, operation, arguments):
         _known_fields(arguments, self.operations[operation].parameters)
-        # Bound the entire input before connection/authentication, as well as each value.
+        # 在连接和认证前，既限制输入总量，也限制每个值的大小。
         try:
             encoded = json.dumps(arguments, ensure_ascii=False, allow_nan=False).encode('utf-8')
         except (TypeError, ValueError, UnicodeError, RecursionError):
@@ -234,7 +234,7 @@ class MySQLService(BaseService):
         if 'database' in options:
             _identifier(options['database'], 'configured database')
         timeout = profile.timeout
-        # Never forward arbitrary driver options: multi-statements, local files, and init commands remain unavailable.
+        # 禁止透传任意驱动选项，确保无法启用多语句执行、本地文件访问或初始化命令。
         return BoundedConnection(host=host, port=integer(options, 'port', 3306, 1, 65535),
             user=username, password=password.encode('utf-8') if password is not None else None, charset='utf8mb4', use_unicode=True,
             cursorclass=DictCursor, autocommit=False, local_infile=False, client_flag=0,
@@ -261,8 +261,8 @@ class MySQLService(BaseService):
 
     def _schema(self, connection, cursor, data):
         self._table_type(connection, cursor, data)
-        # Hold a transaction-level metadata lock while rechecking schema and doing CRUD;
-        # another session cannot swap the validated table or alter its primary key mid-write.
+        # 复核表结构和执行增删改查期间持有事务级元数据锁，
+        # 防止其他会话在写入过程中替换已校验的表或修改其主键。
         self._query(connection, cursor, 'SELECT 1 FROM ' + data['target'] + ' LIMIT 0')
         self._table_type(connection, cursor, data)
         self._query(connection, cursor,
@@ -276,8 +276,8 @@ class MySQLService(BaseService):
         if not columns:
             raise InfraError('not_found', 'Requested table columns are not accessible')
         names = {_identifier(column['column_name'], 'database column') for column in columns}
-        # COLUMN_KEY=PRI may describe a UNIQUE NOT NULL index without an actual PRIMARY;
-        # only the explicitly named PRIMARY index authorizes update/delete targeting.
+        # 表没有主键时，UNIQUE NOT NULL 索引的 COLUMN_KEY 也可能为 PRI。
+        # 只有名称明确为 PRIMARY 的索引才能用于定位要更新或删除的行。
         self._query(connection, cursor,
             'SELECT COLUMN_NAME AS column_name FROM information_schema.STATISTICS '
             'WHERE BINARY TABLE_SCHEMA = BINARY %s AND BINARY TABLE_NAME = BINARY %s AND INDEX_NAME = %s '
@@ -327,7 +327,7 @@ class MySQLService(BaseService):
         else:
             items = [row['table_name'] for row in page if self._visible(profile, data['database'], row['table_name'])]
             key = 'tables'
-        # Continuation counts scanned names, not returned names, so a filtered empty page can advance.
+        # 分页位置按已扫描的名称数推进，因此即使过滤后本页为空，也能继续翻页。
         return {key: items, 'offset': offset + len(page), 'has_more': len(candidates) > limit}
 
     def execute(self, profile, operation, arguments):
@@ -358,8 +358,8 @@ class MySQLService(BaseService):
                             (*data['where_params'], data['limit'] + 1, data['offset']))
                 rows = cursor.fetchall()
                 page = rows[:data['limit']]
-                # Date/time values retain machine-readable ISO representations; other MySQL
-                # values (Decimal and binary included) use the shared bounded output encoder.
+                # 日期和时间保留机器可读的 ISO 格式，其他 MySQL 值（包括 Decimal 和二进制数据）
+                # 统一交给有输出大小限制的编码器处理。
                 page = [{key: value.isoformat() if isinstance(value, (datetime.date, datetime.time)) else value
                          for key, value in row.items()} for row in page]
                 return {'rows': page, 'offset': data['offset'] + len(page), 'has_more': len(rows) > data['limit']}
@@ -390,8 +390,8 @@ class MySQLService(BaseService):
             if operation == 'insert_row':
                 result['last_insert_id'] = cursor.lastrowid
             connection.check_deadline()
-            # Once COMMIT may have reached the server, a transport error cannot prove rollback.
-            # Never retry automatically: callers must verify the row before attempting again.
+            # 只要 COMMIT 有可能已送达服务端，就不能凭传输错误断定事务已回滚。
+            # 禁止自动重试。调用方必须先核对该行数据，再决定是否重试。
             commit_started = True
             connection.commit()
             return result
@@ -405,6 +405,6 @@ class MySQLService(BaseService):
                     connection.rollback()
                 except Exception:
                     pass
-            # Closing the socket directly avoids draining an oversized or timed-out response.
+            # 直接关闭套接字，避免继续读取超出大小限制或已超时的响应。
             with contextlib.suppress(Exception):
                 connection.force_close()

@@ -1,4 +1,4 @@
-"""Resolve operator-owned locations from the same environment as the shell clients."""
+"""从与命令行客户端相同的环境中解析由运维人员维护的路径。"""
 import os
 from pathlib import Path
 
